@@ -1,0 +1,17 @@
+name: Set up mise
+description: >
+  Install a pinned version of mise without installing tools (used for `mise current` lookups in CI),
+  and make later `mise install` steps take download URLs and checksums from mise.lock.
+
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+      with:
+        version: 2026.10.17
+        install: false
+        cache: false
+        env: false
+    - name: Require mise.lock for tool installs
+      shell: bash
+      run: echo "MISE_LOCKED=1" >> "${GITHUB_ENV}"

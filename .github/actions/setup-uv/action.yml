@@ -1,0 +1,38 @@
+name: Set up uv
+description: >
+  Install uv and Python with mise, which verifies them against mise.lock, and
+  restore the uv cache that Python CI saves on push.
+
+outputs:
+  cache-key:
+    description: Key to save the uv cache under.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  cache-hit:
+    description: Whether the cache was restored from an exact key match.
+    value: ${{ steps.restore.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up mise
+      uses: ./.github/actions/setup-mise
+    - id: install
+      name: Install uv and Python
+      shell: bash -euo pipefail {0}
+      run: |
+        mise install uv python
+        dirname "$(mise which uv)" >> "${GITHUB_PATH}"
+        {
+          echo "UV_PYTHON=$(mise which python)"
+          echo "UV_PYTHON_DOWNLOADS=never"
+        } >> "${GITHUB_ENV}"
+        echo "python-version=$(mise current python)" >> "${GITHUB_OUTPUT}"
+      env:
+        MISE_GITHUB_TOKEN: ${{ github.token }}
+    - id: restore
+      name: Restore uv cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/uv
+        key: uv-${{ runner.os }}-${{ runner.arch }}-py${{ steps.install.outputs.python-version }}-${{ hashFiles('uv.lock') }}
+        restore-keys: uv-${{ runner.os }}-${{ runner.arch }}-py${{ steps.install.outputs.python-version }}-

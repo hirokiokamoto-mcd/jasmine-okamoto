@@ -1,0 +1,27 @@
+bug:
+  - head-branch:
+      - "bugfix"
+
+CI/CD:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/workflows/*"
+
+cursor hooks:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".cursor/hooks/**/*"
+          - ".cursor/hooks.json"
+
+cursor rule:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".cursor/rules/**/*"
+
+enhancement:
+  - head-branch:
+      - "enhancement"
+
+release:
+  - head-branch:
+      - "release"

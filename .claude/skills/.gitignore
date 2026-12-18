@@ -1,0 +1,5 @@
+*
+!.gitignore
+
+!review-dependabot-pr/
+!review-dependabot-pr/**

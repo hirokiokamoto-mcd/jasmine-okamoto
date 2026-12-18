@@ -1,0 +1,5 @@
+*
+!.gitignore
+
+!check-betterleaks-redact.sh
+!check-typos-format.sh

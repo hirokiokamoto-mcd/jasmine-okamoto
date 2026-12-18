@@ -1,0 +1,49 @@
+name: GitHub Actions CI
+
+on:
+  pull_request:
+    paths:
+      - ".github/actions/**"
+      - ".github/workflows/actions_ci.yaml"
+      - "mise.toml"
+      - "mise.lock"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/actions/**"
+      - ".github/workflows/actions_ci.yaml"
+      - "mise.toml"
+      - "mise.lock"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  mise-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up mise
+        uses: ./.github/actions/setup-mise
+      - name: Check mise.lock is up to date
+        run: |
+          mise lock
+          if ! git diff --exit-code mise.lock; then
+            echo "::error::mise.lock does not match mise.toml. Run \`mise lock\` and commit the result."
+            exit 1
+          fi
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}

@@ -1,0 +1,67 @@
+# To get started with Dependabot version updates, you'll need to specify which
+# package ecosystems to update and where the package manifests are located.
+# Please see the documentation for all configuration options:
+# https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
+
+version: 2
+
+# Use the same index as [[tool.uv.index]] in pyproject.toml so uv.lock keeps Takumi Guard URLs
+registries:
+  takumi-guard-pypi:
+    type: python-index
+    url: "https://pypi.flatt.tech/simple/"
+    replaces-base: true
+
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    registries:
+      - takumi-guard-pypi
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      gha-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      gha-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    ignore:
+      # Python はマイナー版の更新がメジャー版の更新にあたり、pyproject.toml の requires-python や
+      # ruff の target-version も変える必要があるため止める。パッチ版の更新は受け取る。
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+    groups:
+      docker-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

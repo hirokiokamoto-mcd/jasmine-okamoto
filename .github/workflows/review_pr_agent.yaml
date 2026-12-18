@@ -1,0 +1,51 @@
+name: Review by PR-Agent
+on:
+  pull_request:
+    types:
+      - opened
+      - ready_for_review
+
+permissions:
+  contents: read
+
+jobs:
+  pr_agent:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    name: Run PR-Agent
+    if: github.event.sender.type != 'Bot' && !github.event.pull_request.draft
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Select relevant rules based on changed files
+        id: select-rules
+        run: |
+          RULES="日本語で回答してください。"
+
+          # Get changed files in this PR
+          CHANGED_FILES=$(git diff --name-only origin/main...HEAD)
+          echo "Changed files: $CHANGED_FILES"
+
+          # Always include general rules
+          if [ -f .cursor/rules/python.mdc ]; then
+            content=$(tr '\n' ' ' < .cursor/rules/python.mdc | sed 's/"/\\"/g' | sed "s/'/\\'/g" | sed 's/#/\\#/g')
+            RULES="$RULES$content "
+          fi
+
+          echo "Final rules length: ${#RULES}"
+          echo "rules=$RULES" >> "$GITHUB_ENV"
+
+      - id: pr-agent
+        uses: qodo-ai/pr-agent@1d01f24f455bb879c1d9c557ad7de3d72dcc7975 # v0.46.0
+        env:
+          OPENAI_KEY: ${{ secrets.REVIEW_OPENAI_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          pr_code_suggestions.extra_instructions: "${{ env.rules }}"
+          pr_description.extra_instructions: "日本語で回答してください。"
+          pr_reviewer.extra_instructions: "${{ env.rules }}"

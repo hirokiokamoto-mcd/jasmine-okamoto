@@ -1,0 +1,16 @@
+# betterleaks の既知の検出を fingerprint (<commit>:<path>:<rule>:<line>) 単位で無視する。
+#
+# ここに書けるのは、過去の履歴にしか存在しない値だけ (削除済み・ローテーション済みのもの)。
+# 今後もファイルに残り続ける値は .betterleaks.toml の allowlist に登録すること。squash merge や
+# rebase merge では別の SHA で、マージコミットで取り込んだ場合は -m によりマージコミット自身の
+# SHA でもその行が検出されるため、PR 中に書いた fingerprint はマージ後に効かなくなる
+#
+# 運用ルール:
+# - fingerprint の直前の行に、無視してよい理由を必ずコメントで残すこと
+#   （行末コメントは fingerprint の一部として解釈されるため使えない）
+# - 本物のシークレットだった場合は、ローテーション済みであることを確認してから追加すること
+# - 詳細は README.md の「シークレットスキャン」を参照
+#
+# 例:
+# # 誤って OpenAI API Key をコミット、ローテーション済み (2026-07-23)
+# <commit>:<path>:<rule>:<line>

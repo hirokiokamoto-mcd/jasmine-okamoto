@@ -1,0 +1,70 @@
+name: Python CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/actions/**
+      - .github/workflows/python_ci.yaml
+      - src/**
+      - tests/**
+      - Makefile
+      - mise.toml
+      - mise.lock
+      - pyproject.toml
+      - uv.lock
+      - "**.ipynb"
+  push:
+    branches:
+      - main
+      - develop
+      - stg
+      - prod
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  CI:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv and Python
+        id: setup-uv
+        uses: ./.github/actions/setup-uv
+
+      - name: Install dependencies
+        run: uv sync --locked --all-extras
+
+      - name: Prune uv cache
+        if: github.event_name == 'push' && steps.setup-uv.outputs.cache-hit != 'true'
+        run: uv cache prune --ci
+
+      - name: Save uv cache
+        if: github.event_name == 'push' && steps.setup-uv.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: ${{ steps.setup-uv.outputs.cache-key }}
+
+      - name: Check format
+        run: make check-fmt
+
+      - name: Check lint
+        run: make check-lint
+
+      - name: Run tests
+        run: make test
+
+      - name: Check notebook outputs are stripped
+        run: make check-nbstripout

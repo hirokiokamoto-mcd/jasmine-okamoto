@@ -1,0 +1,33 @@
+name: Typo Check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up mise
+        uses: ./.github/actions/setup-mise
+      - name: Install typos
+        run: mise install typos
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+      - name: Check for typos
+        run: make check-typos

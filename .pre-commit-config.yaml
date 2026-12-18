@@ -1,0 +1,54 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch
+        args: [--branch, main, --branch, develop]
+      - id: check-added-large-files
+      - id: check-docstring-first
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      - id: typos
+        name: typos
+        entry: make check-typos
+        language: system
+        pass_filenames: false
+
+      - id: betterleaks
+        name: betterleaks
+        entry: betterleaks git . --pre-commit --staged --redact
+        language: system
+        pass_filenames: false
+
+      - id: format
+        name: format
+        entry: make fmt
+        language: system
+        pass_filenames: false
+        files: "^(src/|tests/)"
+
+      - id: fix-lint
+        name: fix-lint
+        entry: make fix-lint
+        language: system
+        pass_filenames: false
+        files: "^(src/|tests/)"
+
+      - id: typecheck
+        name: typecheck
+        entry: make typecheck
+        language: system
+        pass_filenames: false
+        files: "^(src/|tests/)"
+
+      - id: nbstripout
+        name: nbstripout
+        entry: make nbstripout
+        language: system
+        pass_filenames: false
+        files: '\.ipynb$'

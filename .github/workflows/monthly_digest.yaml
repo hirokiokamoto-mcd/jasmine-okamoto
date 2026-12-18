@@ -1,0 +1,213 @@
+name: Monthly Repo Digest
+
+on:
+  schedule:
+    # 毎月1日 03:00 UTC（日本時間12:00頃）
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "集計対象（例: 2025-11）。未指定なら前月を自動計算。"
+        required: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  OPENAI_MODEL: "gpt-5.6-luna"
+  DIGEST_BRANCH_PREFIX: "template-digest/pr-"
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Calculate target period
+        id: range
+        env:
+          INPUT_MONTH: ${{ github.event.inputs.month }}
+        run: |
+          if [ -n "${INPUT_MONTH}" ]; then
+            month="${INPUT_MONTH}"
+            start="${month}-01"
+            end="$(date -u -d "${start} +1 month" +%Y-%m-01)"
+          else
+            start="$(date -u -d "$(date +%Y-%m-01) -1 month" +%Y-%m-01)"
+            end="$(date -u -d "${start} +1 month" +%Y-%m-01)"
+            month="$(date -u -d "${start}" +%Y-%m)"
+          fi
+          end_display="$(date -u -d "${end} -1 day" +%Y-%m-%d)"
+          {
+            echo "start=${start}"
+            echo "end=${end}"
+            echo "end_display=${end_display}"
+            echo "month=${month}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Collect PRs, summarize, and post to Slack
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          OPENAI_API_KEY: ${{ secrets.REVIEW_OPENAI_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          start: ${{ steps.range.outputs.start }}
+          end: ${{ steps.range.outputs.end }}
+          end_display: ${{ steps.range.outputs.end_display }}
+          month: ${{ steps.range.outputs.month }}
+        with:
+          script: |
+            const { start, end, end_display: endDisplay, month } = process.env;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            // Dependabot 判定（dependabot[bot] / dependabot-preview[bot] 等を網羅）
+            const isDependabot = (login) =>
+              !!login && login.toLowerCase().replace(/^@/, "").startsWith("dependabot");
+
+            // create_pr_digest.yaml が作る digest PR 判定
+            const digestBranchPrefix = process.env.DIGEST_BRANCH_PREFIX;
+            const isDigestPR = (pr) => !!pr.head?.ref?.startsWith(digestBranchPrefix);
+
+            // 1. 期間内にマージされた PR を取得（Dependabot と digest PR は除外）
+            const prs = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: "closed",
+              sort: "updated",
+              direction: "desc",
+              per_page: 100,
+            });
+            const startDate = new Date(start);
+            const endDate = new Date(end);
+            const merged = prs.filter(pr => {
+              if (!pr.merged_at) return false;
+              const mergedAt = new Date(pr.merged_at);
+              if (mergedAt < startDate || mergedAt >= endDate) return false;
+              if (isDependabot(pr.user?.login)) return false;
+              if (isDigestPR(pr)) return false;
+              return true;
+            });
+
+            // 2. 期間内のデフォルトブランチへの直 push コミットを取得
+            //    （マージ済み PR に紐づかないコミットのみ抽出）
+            const { data: repoInfo } = await github.rest.repos.get({ owner, repo });
+            const commits = await github.paginate(github.rest.repos.listCommits, {
+              owner,
+              repo,
+              sha: repoInfo.default_branch,
+              since: start,
+              until: end,
+              per_page: 100,
+            });
+
+            const directCommits = [];
+            for (const c of commits) {
+              if ((c.parents?.length ?? 0) > 1) continue; // マージコミットはスキップ
+              if (isDependabot(c.author?.login)) continue; // Dependabot の直 push（念のため）
+              const { data: associated } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                owner,
+                repo,
+                commit_sha: c.sha,
+              });
+              const hasMergedPR = associated.some(p => p.merged_at);
+              if (!hasMergedPR) directCommits.push(c);
+            }
+
+            if (merged.length === 0 && directCommits.length === 0) {
+              core.info("対象期間に対象となる変更なし。処理を終了します。");
+              return;
+            }
+
+            // 3. PR / 直 push コミット情報と貢献者一覧を整形
+            const prSummaries = merged.map(pr => `#${pr.number} ${pr.title} (by @${pr.user.login}) ${pr.html_url}`);
+            const commitSummaries = directCommits.map(c => {
+              const title = (c.commit.message || "").split("\n")[0];
+              const login = c.author?.login ? `@${c.author.login}` : (c.commit.author?.name || "unknown");
+              return `${c.sha.slice(0, 7)} ${title} (by ${login}) ${c.html_url}`;
+            });
+
+            const prContribs = merged.map(pr => `@${pr.user.login}`);
+            const commitContribs = directCommits
+              .map(c => c.author?.login ? `@${c.author.login}` : null)
+              .filter(Boolean);
+            const contributors = [...new Set([...prContribs, ...commitContribs])];
+
+            // 4. OpenAI で要約
+            if (!process.env.OPENAI_API_KEY) {
+              throw new Error("OPENAI_API_KEY が設定されていません");
+            }
+            const prompt = `
+            あなたはエンジニアリングマネージャーです。以下は ${owner}/${repo} において ${start} から ${endDisplay} の間にマージされた PR と、デフォルトブランチに直接 push されたコミットの一覧です。主要な改善点を適切にグルーピングされた箇条書きで5-10行程度にまとめ、トーンはフレンドリーかつ簡潔にしてください。PR と直 push コミットを区別する必要はありません（同列に扱ってください）。
+            PR一覧:
+            ${prSummaries.join("\n") || "(なし)"}
+
+            直 push コミット一覧:
+            ${commitSummaries.join("\n") || "(なし)"}
+            `.trim();
+
+            const openaiRes = await fetch("https://api.openai.com/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`,
+              },
+              body: JSON.stringify({
+                model: process.env.OPENAI_MODEL,
+                messages: [
+                  {
+                    role: "system",
+                    content: [
+                      "出力は Slack の mrkdwn 記法の箇条書きのみ。Markdown ではない点に注意する。",
+                      "- 箇条書きの行頭は「• 」を使う（「- 」「* 」は使わない）",
+                      "- 太字は *text*（**text** は使わない）",
+                      "- 見出し記号（#）や表は使わない",
+                    ].join("\n"),
+                  },
+                  { role: "user", content: prompt },
+                ],
+              }),
+            });
+            if (!openaiRes.ok) {
+              const text = await openaiRes.text();
+              throw new Error(`OpenAI API error: ${openaiRes.status} ${text}`);
+            }
+            const openaiJson = await openaiRes.json();
+            const rawSummary = openaiJson.choices?.[0]?.message?.content?.trim() || "要約生成に失敗しました。";
+
+            // Slack は Markdown ではなく mrkdwn を解釈するため、Markdown で返ってきた場合に備えて変換する
+            const toMrkdwn = (text) =>
+              text
+                .replace(/^\s*#{1,6}\s+/gm, "")
+                .replace(/^(\s*)[-*+]\s+/gm, (_, indent) => `${indent}• `)
+                .replace(/\*\*(.+?)\*\*/g, "*$1*")
+                .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "<$2|$1>");
+            const summary = toMrkdwn(rawSummary);
+
+            // 5. Slack 投稿
+            if (!process.env.SLACK_WEBHOOK_URL) {
+              throw new Error("SLACK_WEBHOOK_URL が設定されていません");
+            }
+            const cta = "次回の改善にぜひ参加してください！気になる課題があれば気軽にコメント or PR お待ちしてます 🙌";
+            const payload = {
+              text: `*${month} リポジトリアップデート (${owner}/${repo})*\n` +
+                    `期間: ${start} 〜 ${endDisplay}\n` +
+                    `\n*ハイライト*\n${summary}\n` +
+                    `\n*貢献者* ${contributors.join(", ")}\n` +
+                    `\n${cta}\n` +
+                    `\n詳細: https://github.com/${owner}/${repo}/pulls?q=is:pr+merged:${start}..${endDisplay}`,
+            };
+
+            const slackRes = await fetch(process.env.SLACK_WEBHOOK_URL, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            if (!slackRes.ok) {
+              const text = await slackRes.text();
+              throw new Error(`Slack webhook error: ${slackRes.status} ${text}`);
+            }
+
+            core.info(`Slack に送信完了: ${month}`);

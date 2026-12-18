@@ -1,0 +1,8 @@
+# Configuration for typos (https://github.com/crate-ci/typos)
+
+[default.extend-identifiers]
+# PR-Agent's own configuration key, misspelled upstream
+commitable_code_suggestions = "commitable_code_suggestions"
+
+[files]
+extend-exclude = []

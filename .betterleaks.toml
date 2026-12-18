@@ -1,0 +1,19 @@
+[extend]
+useDefault = true
+
+# コミット済みで、かつ今後もファイルに残り続ける公開値をここに登録する。
+#
+# この種の値に .betterleaksignore の fingerprint は使えない。fingerprint は commit SHA を含むが、
+# squash merge や rebase merge では別の SHA で、マージコミットで取り込んだ場合は -m により
+# マージコミット自身の SHA でもその行が検出されるため、PR 中に追加した fingerprint はマージ後に
+# 効かなくなる。
+#
+# 値は完全な形で登録すること。先頭の一部だけにすると事実上のパターン除外になり、
+# 本来検出したい値まで通してしまう
+#
+# 例:
+# [[allowlists]]
+# description = "path/to/.env.example の sandbox client ID。公開サンプル値として意図的にコミットしている"
+# stopwords = [
+#   "<値そのもの>",
+# ]
