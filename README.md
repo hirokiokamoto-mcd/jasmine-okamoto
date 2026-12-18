@@ -1,27 +1,4 @@
-# mcd-python-template
-
-Python プロジェクト向けのテンプレートリポジトリです。
-
-## 使い方
-
-1. 画面上部の「[Use this template](https://github.com/new?owner=mc-digital&template_name=mcd-python-template&template_owner=mc-digital)」ボタンをクリックします。
-2. 新しいプロジェクトの名前と説明を入力します
-3. GitHub Actions による初期セットアップが完了するまで待ちます
-   - このプロセスではテンプレートを処理し、新しいリポジトリに不要なファイルを削除します
-4. セットアップが完了したら、新しいリポジトリをクローンします
-5. プロジェクトに合わせて、README ファイルの内容等、必要なプレースホルダーを調整してください
-
-> [!WARNING]
->
-> **重要な注意事項**
->
-> - **フォークしないでください** - このテンプレートは「[Use this template](https://github.com/new?owner=mc-digital&template_name=mcd-python-template&template_owner=mc-digital)」機能での使用を前提としています
-> - 新しいプロジェクトをクローンする前に、必ず GitHub Actions の初期実行が完了していることを確認してください
-> - このセクションは新しいプロジェクトでは自動的に削除されます
-
-<!-- 本行よりも上に記載した内容は、初期セットアップが完了した際に削除されます。 -->
-
----
+# jasmine-okamoto
 
 ## ディレクトリ構成
 
