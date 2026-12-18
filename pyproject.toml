@@ -9,7 +9,7 @@ dependencies = []
 dev = [
   "shandy-sqlfmt[jinjafmt]==0.32.0",
   "ruff==0.17.4",
-  "ty==0.0.84",
+  "ty==1.4.0",
   "nbstripout==0.9.2",
   "pytest==9.2.0",
 ]
